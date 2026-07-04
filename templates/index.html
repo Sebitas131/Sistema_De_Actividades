@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pulse · Monitor de Actividad Física</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* ── Paleta ── */
+    --ink:     #0a0f1e;
+    --panel:   #121a30;
+    --panel2:  #182248;
+    --line:    #263155;
+    --paper:   #eef1fa;
+    --muted:   #8896b8;
+
+    --pulse:   #ff5d94;   /* pulsaciones / corazón */
+    --charge:  #ffb020;   /* calorías */
+    --calm:    #7c9eff;   /* actividad: sentado */
+    --steady:  #34d1bf;   /* actividad: caminando / pasos */
+    --fire:    #ff7849;   /* actividad: corriendo */
+    --alert:   #ef4444;   /* alertas / "por mejorar" */
+
+    --font-display: 'Bebas Neue', sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 15% -10%, #1a2450 0%, transparent 60%),
+      radial-gradient(1000px 500px at 110% 10%, #1a2b3f 0%, transparent 55%),
+      var(--ink);
+    color: var(--paper);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  ::selection { background: var(--pulse); color: #fff; }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 22px 24px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* ── Topbar ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .brand-mark {
+    font-family: var(--font-display);
+    font-size: 26px;
+    letter-spacing: .03em;
+    color: var(--paper);
+  }
+  .brand-mark span { color: var(--pulse); }
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: .04em;
+  }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    background: var(--panel);
+  }
+  .status {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--steady);
+    animation: parpadeo 1.3s infinite;
+  }
+  .dot.off { background: var(--alert); animation: none; }
+  @keyframes parpadeo {
+    0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(52,209,191,.5); }
+    50%      { opacity:.55; box-shadow: 0 0 0 6px rgba(52,209,191,0); }
+  }
+
+  .statline {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .statline b { color: var(--paper); font-weight: 600; }
+
+  /* ── Cards genéricas ── */
+  .card {
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+  }
+  .eyebrow {
+    font-family: var(--font-display);
+    font-size: 14px;
+    letter-spacing: .08em;
+    color: var(--muted);
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .eyebrow em {
+    font-style: normal;
+    color: var(--paper);
+  }
+
+  /* ── Hero: anillos de actividad ── */
+  .hero {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 30px;
+    align-items: center;
+    box-shadow: 0 0 0 1px var(--line), 0 20px 60px -30px rgba(255,93,148,.25);
+  }
+  .rings-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .rings-caption { font-size: 11.5px; color: var(--muted); text-align: center; }
+  #rings-svg { width: 230px; height: 230px; }
+  .ring-track { fill: none; stroke: var(--line); }
+  .ring-prog  { fill: none; stroke-linecap: round; transition: stroke-dashoffset .6s ease; }
+  .ring-center-emoji { font-size: 34px; }
+  .ring-center-bpm {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 26px;
+    fill: var(--paper);
+  }
+  .ring-center-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    fill: var(--muted);
+    letter-spacing: .05em;
+  }
+
+  .hero-right { display: flex; flex-direction: column; gap: 18px; }
+  .pill-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 13.5px;
+    padding: 9px 16px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all .15s;
+  }
+  .pill:hover { border-color: #ffffff33; color: var(--paper); }
+  .pill.activo-sentado   { background: #172244; border-color: var(--calm);   color: var(--calm); }
+  .pill.activo-caminando { background: #0f2b2a; border-color: var(--steady); color: var(--steady); }
+  .pill.activo-corriendo { background: #351c14; border-color: var(--fire);   color: var(--fire); }
+
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  .hstat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .hstat-label {
+    font-size: 10.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    margin-bottom: 6px;
+  }
+  .hstat-val {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 21px;
+  }
+  .hstat-unit { font-size: 10.5px; color: var(--muted); }
+
+  .c-pulse  { color: var(--pulse); }
+  .c-charge { color: var(--charge); }
+  .c-steady { color: var(--steady); }
+  .c-fire   { color: var(--fire); }
+  .c-calm   { color: var(--calm); }
+
+  .heart-icon { display: inline-block; animation: latido 1s infinite; }
+  @keyframes latido {
+    0%, 100% { transform: scale(1); }
+    30%      { transform: scale(1.3); }
+    45%      { transform: scale(1); }
+  }
+
+  /* ── Fila 2 columnas ── */
+  .row2 {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 18px;
+  }
+  #canvas-fc { width: 100%; height: 130px; display: block; border-radius: 10px; }
+
+  .ml-list { display: flex; flex-direction: column; gap: 8px; }
+  .ml-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 14px;
+    transition: border-color .3s;
+  }
+  .ml-item.ganador { border-color: var(--steady); }
+  .ml-name { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .ml-pred { font-size: 15px; font-weight: 700; text-transform: capitalize; margin-top: 2px; }
+  .ml-conf { font-family: var(--font-mono); font-weight: 700; font-size: 15px; }
+
+  /* ── Historial: gráfico de barras ── */
+  .tabs { display: flex; gap: 6px; }
+  .tab-btn {
+    font-family: var(--font-body);
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .tab-btn.activo { background: #172244; border-color: var(--calm); color: var(--calm); }
+  #canvas-barras { width: 100%; height: 260px; display: block; }
+  .legend { display: flex; gap: 18px; margin-top: 12px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 9px; height: 9px; border-radius: 3px; }
+
+  /* ── Recomendaciones ── */
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  #score-svg { width: 92px; height: 92px; flex-shrink: 0; }
+  .score-num {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 22px;
+  }
+  .score-title { font-size: 15.5px; font-weight: 700; margin-bottom: 3px; }
+  .score-sub { font-size: 12px; color: var(--muted); }
+
+  .rec-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .rec-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--line);
+    border-radius: 12px;
+    padding: 13px 15px;
+  }
+  .rec-card.bien    { border-left-color: var(--steady); }
+  .rec-card.regular { border-left-color: var(--charge); }
+  .rec-card.mejorar { border-left-color: var(--alert); }
+  .rec-title { font-size: 13.5px; font-weight: 700; margin-bottom: 5px; display: flex; gap: 7px; align-items: center; }
+  .rec-msg { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+
+  .disclaimer {
+    margin-top: 16px;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-style: italic;
+    border-top: 1px dashed var(--line);
+    padding-top: 12px;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 820px) {
+    .hero { grid-template-columns: 1fr; }
+    .hero-stats { grid-template-columns: repeat(2, 1fr); }
+    .row2 { grid-template-columns: 1fr; }
+    .rec-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-mark">PULSE<span>·</span>ESP32</span>
+      <span class="brand-sub">MPU6050 / RECONOCIMIENTO DE ACTIVIDAD</span>
+    </div>
+    <div class="chips">
+      <span class="chip">Flask</span>
+      <span class="chip">scikit-learn</span>
+      <span class="chip">SSE</span>
+    </div>
+    <div class="status">
+      <div class="dot" id="dot"></div>
+      <span id="dot-label">Conectando…</span>
+    </div>
+  </div>
+
+  <div class="statline">
+    <span>Lectura <b id="lectura-num">#0000</b></span>
+    <span>Tiempo activo <b id="tiempo-activo">00:00</b></span>
+    <span>Pasos totales <b id="pasos-sidebar">0</b></span>
+  </div>
+
+  <!-- Hero: anillos de actividad -->
+  <section class="card hero">
+    <div class="rings-wrap">
+      <svg id="rings-svg" viewBox="0 0 230 230">
+        <!-- pistas -->
+        <circle class="ring-track" cx="115" cy="115" r="100" stroke-width="14"/>
+        <circle class="ring-track" cx="115" cy="115" r="78"  stroke-width="14"/>
+        <circle class="ring-track" cx="115" cy="115" r="56"  stroke-width="14"/>
+        <!-- progreso -->
+        <circle id="ring-kcal" class="ring-prog" cx="115" cy="115" r="100" stroke-width="14" stroke="var(--charge)" transform="rotate(-90 115 115)"/>
+        <circle id="ring-pasos" class="ring-prog" cx="115" cy="115" r="78" stroke-width="14" stroke="var(--steady)" transform="rotate(-90 115 115)"/>
+        <circle id="ring-min" class="ring-prog" cx="115" cy="115" r="56" stroke-width="14" stroke="var(--fire)" transform="rotate(-90 115 115)"/>
+        <!-- centro -->
+        <text x="115" y="100" text-anchor="middle" class="ring-center-emoji" id="ring-emoji">🪑</text>
+        <text x="115" y="135" text-anchor="middle" class="ring-center-bpm" id="ring-bpm">— lpm</text>
+        <text x="115" y="152" text-anchor="middle" class="ring-center-label" id="ring-act">SENTADO</text>
+      </svg>
+      <div class="rings-caption">Calorías · Pasos · Minutos activos (metas del día, prototipo)</div>
+    </div>
+
+    <div class="hero-right">
+      <div>
+        <div class="eyebrow" style="margin-bottom:10px;">Elegir actividad simulada</div>
+        <div class="pill-group">
+          <button class="pill activo-sentado" id="btn-sentado" onclick="cambiarActividad('sentado')">🪑 Sentado</button>
+          <button class="pill" id="btn-caminando" onclick="cambiarActividad('caminando')">🚶 Caminando</button>
+          <button class="pill" id="btn-corriendo" onclick="cambiarActividad('corriendo')">🏃 Corriendo</button>
+        </div>
+      </div>
+
+      <div class="hero-stats">
+        <div class="hstat">
+          <div class="hstat-label">❤ Pulsaciones</div>
+          <div class="hstat-val c-pulse"><span class="heart-icon" id="heart-icon">♥</span> <span id="bpm">—</span></div>
+          <div class="hstat-unit">lpm</div>
+        </div>
+        <div class="hstat">
+          <div class="hstat-label">🔥 Calorías</div>
+          <div class="hstat-val c-charge" id="kcal-total">0.0</div>
+          <div class="hstat-unit" id="kcal-rate">0.0 kcal/min</div>
+        </div>
+        <div class="hstat">
+          <div class="hstat-label">👣 Pasos</div>
+          <div class="hstat-val c-steady" id="pasos-val">0</div>
+          <div class="hstat-unit">sesión actual</div>
+        </div>
+        <div class="hstat">
+          <div class="hstat-label">📊 Zona</div>
+          <div class="hstat-val c-fire" id="zona-fc" style="font-size:17px;">—</div>
+          <div class="hstat-unit">esfuerzo actual</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Frecuencia cardíaca + ML -->
+  <section class="row2">
+    <div class="card">
+      <div class="eyebrow">Frecuencia cardíaca en tiempo real</div>
+      <canvas id="canvas-fc"></canvas>
+    </div>
+    <div class="card">
+      <div class="eyebrow">Clasificación por algoritmo ML</div>
+      <div class="ml-list">
+        <div class="ml-item" id="card-rf">
+          <div><div class="ml-name">Random Forest</div><div class="ml-pred c-steady" id="rf-pred">—</div></div>
+          <div class="ml-conf" id="rf-conf">—</div>
+        </div>
+        <div class="ml-item" id="card-knn">
+          <div><div class="ml-name">KNN</div><div class="ml-pred c-calm" id="knn-pred">—</div></div>
+          <div class="ml-conf" id="knn-conf">—</div>
+        </div>
+        <div class="ml-item" id="card-nn">
+          <div><div class="ml-name">Red Neuronal</div><div class="ml-pred c-charge" id="nn-pred">—</div></div>
+          <div class="ml-conf" id="nn-conf">—</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Historial con gráfico de barras -->
+  <section class="card">
+    <div class="eyebrow">
+      <span>Historial de actividad</span>
+      <div class="tabs">
+        <button class="tab-btn activo" id="tab-hoy" onclick="mostrarTab('hoy')">Hoy</button>
+        <button class="tab-btn" id="tab-semana" onclick="mostrarTab('semana')">Esta semana</button>
+      </div>
+    </div>
+    <canvas id="canvas-barras"></canvas>
+    <div class="legend">
+      <div class="legend-item"><span class="legend-dot" style="background:var(--calm)"></span> Sentado</div>
+      <div class="legend-item"><span class="legend-dot" style="background:var(--steady)"></span> Caminando</div>
+      <div class="legend-item"><span class="legend-dot" style="background:var(--fire)"></span> Corriendo</div>
+    </div>
+  </section>
+
+  <!-- Recomendaciones -->
+  <section class="card">
+    <div class="eyebrow">Recomendaciones de salud</div>
+
+    <div class="score-row">
+      <svg id="score-svg" viewBox="0 0 92 92">
+        <circle cx="46" cy="46" r="38" fill="none" stroke="var(--line)" stroke-width="10"/>
+        <circle id="score-ring" cx="46" cy="46" r="38" fill="none" stroke="var(--steady)" stroke-width="10"
+                stroke-linecap="round" transform="rotate(-90 46 46)"/>
+        <text x="46" y="52" text-anchor="middle" class="score-num" id="score-num" fill="var(--paper)">—</text>
+      </svg>
+      <div>
+        <div class="score-title" id="score-title">Calculando puntaje semanal…</div>
+        <div class="score-sub" id="score-sub">Basado en minutos activos y calorías quemadas esta semana</div>
+      </div>
+    </div>
+
+    <div class="rec-grid" id="rec-grid"></div>
+
+    <div class="disclaimer">
+      ⚠️ Prototipo académico: los datos de pulsaciones, calorías, pasos e historial son simulados con fines demostrativos y no provienen de mediciones médicas reales. No reemplazan una evaluación de salud profesional.
+    </div>
+  </section>
+
+</div>
+
+<script>
+const CLASES = ['sentado', 'caminando', 'corriendo'];
+const COLOR_ACT = { sentado: 'var(--calm)', caminando: 'var(--steady)', corriendo: 'var(--fire)' };
+const HEX_ACT   = { sentado: '#7c9eff', caminando: '#34d1bf', corriendo: '#ff7849' };
+const ICONO_ACT = { sentado: '🪑', caminando: '🚶', corriendo: '🏃' };
+
+/* ═══════════════ Anillos de actividad (hero) ═══════════════ */
+const METAS = { kcal: 500, pasos: 6000, min: 45 };
+const RADIOS = { kcal: 100, pasos: 78, min: 56 };
+function circunferencia(r) { return 2 * Math.PI * r; }
+
+function setRing(id, radio, valor, meta) {
+  const el = document.getElementById(id);
+  const c = circunferencia(radio);
+  const pct = Math.max(0, Math.min(1, valor / meta));
+  el.setAttribute('stroke-dasharray', c);
+  el.setAttribute('stroke-dashoffset', c * (1 - pct));
+}
+
+function actualizarAnillos(kcal, pasos, minutos) {
+  setRing('ring-kcal',  RADIOS.kcal,  kcal,   METAS.kcal);
+  setRing('ring-pasos', RADIOS.pasos, pasos,  METAS.pasos);
+  setRing('ring-min',   RADIOS.min,   minutos, METAS.min);
+}
+actualizarAnillos(0, 0, 0);
+
+/* ═══════════════ Canvas: frecuencia cardíaca ═══════════════ */
+const canvasFC = document.getElementById('canvas-fc');
+const ctxFC = canvasFC.getContext('2d');
+let bpmHistory = Array(30).fill(72);
+
+function resizeFC() { canvasFC.width = canvasFC.offsetWidth; canvasFC.height = canvasFC.offsetHeight; }
+resizeFC();
+window.addEventListener('resize', resizeFC);
+
+function dibujarFC(datos, actividad) {
+  resizeFC();
+  const W = canvasFC.width, H = canvasFC.height;
+  const color = HEX_ACT[actividad] || '#ff5d94';
+  ctxFC.clearRect(0, 0, W, H);
+  ctxFC.fillStyle = '#080c18';
+  ctxFC.fillRect(0, 0, W, H);
+
+  const min = 50, max = 180;
+  const paso = W / (datos.length - 1);
+
+  ctxFC.beginPath();
+  ctxFC.strokeStyle = color;
+  ctxFC.lineWidth = 2.4;
+  datos.forEach((v, i) => {
+    const x = i * paso;
+    const y = H - ((v - min) / (max - min)) * H;
+    i === 0 ? ctxFC.moveTo(x, y) : ctxFC.lineTo(x, y);
+  });
+  ctxFC.stroke();
+
+  ctxFC.lineTo(W, H); ctxFC.lineTo(0, H); ctxFC.closePath();
+  ctxFC.fillStyle = color + '20';
+  ctxFC.fill();
+
+  ctxFC.setLineDash([4, 4]);
+  ctxFC.strokeStyle = '#263155';
+  ctxFC.lineWidth = 1;
+  ctxFC.beginPath();
+  const yRef = H - ((100 - min) / (max - min)) * H;
+  ctxFC.moveTo(0, yRef); ctxFC.lineTo(W, yRef);
+  ctxFC.stroke();
+  ctxFC.setLineDash([]);
+  ctxFC.fillStyle = '#8896b8';
+  ctxFC.font = '10px JetBrains Mono, monospace';
+  ctxFC.fillText('100 lpm', 4, yRef - 4);
+}
+
+/* ═══════════════ Utilidades ═══════════════ */
+function formatTiempo(seg) {
+  const m = Math.floor(seg / 60).toString().padStart(2, '0');
+  const s = Math.floor(seg % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+/* ═══════════════ Actualizar UI con cada lectura SSE ═══════════════ */
+function actualizarUI(d) {
+  document.getElementById('bpm').textContent = d.bpm;
+  document.getElementById('kcal-total').textContent = d.kcal_total.toFixed(1);
+  document.getElementById('pasos-val').textContent = d.pasos_total;
+  document.getElementById('pasos-sidebar').textContent = d.pasos_total;
+  document.getElementById('zona-fc').textContent = d.zona_fc;
+  document.getElementById('kcal-rate').textContent = d.kcal_rate.toFixed(1) + ' kcal/min';
+  document.getElementById('lectura-num').textContent = `#${String(d.lectura).padStart(4,'0')}`;
+  document.getElementById('tiempo-activo').textContent = formatTiempo(d.tiempo_activo);
+
+  // Centro de los anillos
+  document.getElementById('ring-emoji').textContent = ICONO_ACT[d.actividad];
+  document.getElementById('ring-bpm').textContent = d.bpm + ' lpm';
+  document.getElementById('ring-act').textContent = d.actividad.toUpperCase();
+  actualizarAnillos(d.kcal_total, d.pasos_total, d.tiempo_activo / 60);
+
+  // Pills de selección (por si se cambia desde otra pestaña)
+  document.querySelectorAll('.pill').forEach(b => b.className = 'pill');
+  document.getElementById('btn-' + d.actividad).classList.add('activo-' + d.actividad);
+
+  // Latido del ícono según bpm
+  document.getElementById('heart-icon').style.animationDuration = (60 / d.bpm).toFixed(2) + 's';
+
+  // Gráfica FC
+  bpmHistory.push(d.bpm);
+  bpmHistory.shift();
+  dibujarFC(bpmHistory, d.actividad);
+
+  // ML
+  const preds = [
+    { id: 'rf',  pred: d.rf_pred,  conf: d.rf_conf  },
+    { id: 'knn', pred: d.knn_pred, conf: d.knn_conf },
+    { id: 'nn',  pred: d.nn_pred,  conf: d.nn_conf  },
+  ];
+  const maxConf = Math.max(d.rf_conf, d.knn_conf, d.nn_conf);
+  preds.forEach(p => {
+    document.getElementById(`${p.id}-pred`).textContent = CLASES[p.pred];
+    document.getElementById(`${p.id}-conf`).textContent = p.conf + '%';
+    document.getElementById(`card-${p.id}`).classList.toggle('ganador', p.conf === maxConf);
+  });
+}
+
+/* ═══════════════ Cambiar actividad ═══════════════ */
+function cambiarActividad(act) {
+  document.querySelectorAll('.pill').forEach(b => b.className = 'pill');
+  document.getElementById('btn-' + act).classList.add('activo-' + act);
+  fetch('/cambiar_actividad', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ actividad: act }),
+  });
+}
+
+/* ═══════════════ Server-Sent Events ═══════════════ */
+function conectar() {
+  const dot = document.getElementById('dot');
+  const label = document.getElementById('dot-label');
+  const es = new EventSource('/stream');
+
+  es.onopen = () => { dot.classList.remove('off'); label.textContent = 'Sensor activo'; };
+  es.onmessage = (e) => actualizarUI(JSON.parse(e.data));
+  es.onerror = () => {
+    dot.classList.add('off');
+    label.textContent = 'Reconectando…';
+    es.close();
+    setTimeout(conectar, 2000);
+  };
+}
+conectar();
+
+/* ═══════════════════════════════════════════════════════════
+   HISTORIAL — gráfico de barras (datos de prototipo, al azar)
+   ═══════════════════════════════════════════════════════════ */
+function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+function randFloat(min, max, dec = 1) { return +(Math.random() * (max - min) + min).toFixed(dec); }
+function elegir(arr) { return arr[randInt(0, arr.length - 1)]; }
+
+const canvasBarras = document.getElementById('canvas-barras');
+const ctxB = canvasBarras.getContext('2d');
+
+function resizeBarras() { canvasBarras.width = canvasBarras.offsetWidth; canvasBarras.height = canvasBarras.offsetHeight; }
+window.addEventListener('resize', () => dibujarBarrasActual());
+
+function dibujarBarras(labels, valores, colores, unidad) {
+  resizeBarras();
+  const W = canvasBarras.width, H = canvasBarras.height;
+  ctxB.clearRect(0, 0, W, H);
+
+  const padTop = 24, padBottom = 34, padSide = 10;
+  const areaH = H - padTop - padBottom;
+  const maxVal = Math.max(...valores) * 1.15;
+  const n = valores.length;
+  const gap = 10;
+  const barW = (W - padSide * 2 - gap * (n - 1)) / n;
+
+  // líneas guía horizontales
+  ctxB.strokeStyle = '#1c2748';
+  ctxB.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    const y = padTop + areaH - (areaH * i / 3);
+    ctxB.beginPath();
+    ctxB.moveTo(padSide, y);
+    ctxB.lineTo(W - padSide, y);
+    ctxB.stroke();
+  }
+
+  valores.forEach((v, i) => {
+    const x = padSide + i * (barW + gap);
+    const h = (v / maxVal) * areaH;
+    const y = padTop + areaH - h;
+
+    const grad = ctxB.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, colores[i]);
+    grad.addColorStop(1, colores[i] + '55');
+
+    ctxB.fillStyle = grad;
+    const r = Math.min(6, barW / 2);
+    ctxB.beginPath();
+    ctxB.moveTo(x, y + h);
+    ctxB.lineTo(x, y + r);
+    ctxB.quadraticCurveTo(x, y, x + r, y);
+    ctxB.lineTo(x + barW - r, y);
+    ctxB.quadraticCurveTo(x + barW, y, x + barW, y + r);
+    ctxB.lineTo(x + barW, y + h);
+    ctxB.closePath();
+    ctxB.fill();
+
+    // valor encima de la barra
+    ctxB.fillStyle = '#eef1fa';
+    ctxB.font = '600 11px JetBrains Mono, monospace';
+    ctxB.textAlign = 'center';
+    ctxB.fillText(Math.round(v), x + barW / 2, y - 8);
+
+    // etiqueta eje X
+    ctxB.fillStyle = '#8896b8';
+    ctxB.font = '10.5px Inter, sans-serif';
+    ctxB.fillText(labels[i], x + barW / 2, H - padBottom + 16);
+  });
+
+  ctxB.fillStyle = '#8896b8';
+  ctxB.font = '10px Inter, sans-serif';
+  ctxB.textAlign = 'left';
+  ctxB.fillText(unidad, padSide, 14);
+}
+
+let datosHoy = null, datosSemana = null;
+let tabActiva = 'hoy';
+
+function dibujarBarrasActual() {
+  if (tabActiva === 'hoy' && datosHoy) {
+    dibujarBarras(datosHoy.labels, datosHoy.valores, datosHoy.colores, 'kcal quemadas por hora');
+  } else if (datosSemana) {
+    dibujarBarras(datosSemana.labels, datosSemana.valores, datosSemana.colores, 'kcal quemadas por día');
+  }
+}
+
+function generarHoy() {
+  const horaActual = new Date().getHours();
+  const horaInicio = 7;
+  const horaFin = Math.max(horaActual, horaInicio + 5);
+  const labels = [], valores = [], colores = [];
+
+  for (let h = horaInicio; h <= horaFin; h++) {
+    const act = elegir(['sentado', 'caminando', 'caminando', 'corriendo']);
+    const kcal = act === 'sentado' ? randFloat(10, 25) : act === 'caminando' ? randFloat(60, 140) : randFloat(150, 260);
+    labels.push(String(h).padStart(2, '0') + 'h');
+    valores.push(kcal);
+    colores.push(HEX_ACT[act]);
+  }
+  datosHoy = { labels, valores, colores };
+}
+
+function generarSemana() {
+  const dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const labels = [], valores = [], colores = [];
+  const resumen = [];
+
+  dias.forEach(dia => {
+    const act = elegir(['sentado', 'caminando', 'caminando', 'corriendo']);
+    const minutos = randInt(15, 95);
+    const bpmProm = randInt(66, 98);
+    const kcal = randFloat(120, 620, 0);
+
+    resumen.push({ dia, act, minutos, bpmProm, kcal });
+    labels.push(dia);
+    valores.push(kcal);
+    colores.push(HEX_ACT[act]);
+  });
+
+  datosSemana = { labels, valores, colores };
+  calcularRecomendaciones(resumen);
+}
+
+function mostrarTab(tab) {
+  tabActiva = tab;
+  document.getElementById('tab-hoy').classList.toggle('activo', tab === 'hoy');
+  document.getElementById('tab-semana').classList.toggle('activo', tab === 'semana');
+  dibujarBarrasActual();
+}
+
+/* ═══════════════ Recomendaciones de salud ═══════════════ */
+function calcularRecomendaciones(resumenSemana) {
+  const totalMin = resumenSemana.reduce((a, d) => a + d.minutos, 0);
+  const totalKcal = resumenSemana.reduce((a, d) => a + d.kcal, 0);
+  const promBpm = Math.round(resumenSemana.reduce((a, d) => a + d.bpmProm, 0) / resumenSemana.length);
+  const promMin = Math.round(totalMin / resumenSemana.length);
+  const diasActivos = resumenSemana.filter(d => d.act !== 'sentado' && d.minutos >= 30).length;
+
+  let score = Math.round((Math.min(promMin, 60) / 60) * 55 + (Math.min(totalKcal / 7, 500) / 500) * 45);
+  score = Math.max(10, Math.min(100, score));
+
+  const ring = document.getElementById('score-ring');
+  const c = circunferencia(38);
+  ring.setAttribute('stroke-dasharray', c);
+  ring.setAttribute('stroke-dashoffset', c * (1 - score / 100));
+
+  let colorScore = 'var(--steady)', nivel = 'Buen control de salud';
+  if (score < 45) { colorScore = 'var(--alert)'; nivel = 'Control de salud bajo'; }
+  else if (score < 70) { colorScore = 'var(--charge)'; nivel = 'Control de salud moderado'; }
+  ring.setAttribute('stroke', colorScore);
+
+  document.getElementById('score-num').textContent = score;
+  document.getElementById('score-title').textContent = `${nivel} — ${score}/100`;
+  document.getElementById('score-sub').textContent =
+    `Promedio semanal: ${promMin} min activos/día · ${(totalKcal/7).toFixed(0)} kcal/día · ${promBpm} lpm promedio`;
+
+  const recs = [];
+
+  if (promMin >= 45) {
+    recs.push({ tipo: 'bien', icono: '✅', titulo: 'Buen nivel de actividad', msg: `Promedias ${promMin} minutos activos al día, dentro del rango recomendado. Sigue así.` });
+  } else if (promMin >= 25) {
+    recs.push({ tipo: 'regular', icono: '⚠️', titulo: 'Actividad moderada', msg: `Promedias ${promMin} min/día. Intenta acercarte a los 30-45 min diarios de caminata o ejercicio ligero.` });
+  } else {
+    recs.push({ tipo: 'mejorar', icono: '⛔', titulo: 'Nivel de actividad bajo', msg: `Solo ${promMin} min/día en promedio. Se recomienda incorporar más caminatas o pausas activas durante el día.` });
+  }
+
+  const kcalDia = totalKcal / 7;
+  if (kcalDia >= 400) {
+    recs.push({ tipo: 'bien', icono: '🔥', titulo: 'Quema calórica saludable', msg: `Un promedio de ${kcalDia.toFixed(0)} kcal/día quemadas es un buen indicador de gasto energético activo.` });
+  } else if (kcalDia >= 200) {
+    recs.push({ tipo: 'regular', icono: '🔥', titulo: 'Quema calórica moderada', msg: `${kcalDia.toFixed(0)} kcal/día en promedio. Sumar una caminata extra podría mejorar este número.` });
+  } else {
+    recs.push({ tipo: 'mejorar', icono: '🔥', titulo: 'Quema calórica baja', msg: `Solo ${kcalDia.toFixed(0)} kcal/día en promedio. Considera aumentar la actividad física semanal.` });
+  }
+
+  if (diasActivos >= 4) {
+    recs.push({ tipo: 'bien', icono: '📅', titulo: 'Buena constancia semanal', msg: `Tuviste ${diasActivos} de 7 días con actividad relevante (30+ min). Excelente regularidad.` });
+  } else if (diasActivos >= 2) {
+    recs.push({ tipo: 'regular', icono: '📅', titulo: 'Constancia irregular', msg: `Solo ${diasActivos} de 7 días tuvieron actividad relevante. Trata de repartir mejor el ejercicio en la semana.` });
+  } else {
+    recs.push({ tipo: 'mejorar', icono: '📅', titulo: 'Poca constancia', msg: `${diasActivos} de 7 días activos. Se recomienda planificar al menos 3-4 días de actividad física a la semana.` });
+  }
+
+  document.getElementById('rec-grid').innerHTML = recs.map(r => `
+    <div class="rec-card ${r.tipo}">
+      <div class="rec-title">${r.icono} ${r.titulo}</div>
+      <div class="rec-msg">${r.msg}</div>
+    </div>
+  `).join('');
+}
+
+// Inicializar
+generarHoy();
+generarSemana();
+dibujarBarrasActual();
+</script>
+</body>
+</html>
